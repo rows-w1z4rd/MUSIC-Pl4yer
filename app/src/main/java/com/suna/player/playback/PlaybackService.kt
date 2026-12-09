@@ -1,5 +1,7 @@
 package com.suna.player.playback
 
+import com.suna.player.widget.WidgetInfo
+import androidx.media3.exoplayer.DefaultLoadControl
 import android.media.audiofx.AudioEffect
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionCommand
@@ -60,6 +62,16 @@ class PlaybackService : MediaSessionService() {
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                     .build(),
                 /* handleAudioFocus = */ true,
+            )
+            .setLoadControl(
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(
+                        DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+                        DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+                        /* bufferForPlaybackMs = */ 500,
+                        /* bufferForPlaybackAfterRebufferMs = */ 1000,
+                    )
+                    .build(),
             )
             .setHandleAudioBecomingNoisy(true) // pause when headphones are unplugged
             .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -256,10 +268,16 @@ class PlaybackService : MediaSessionService() {
         scope.launch(Dispatchers.IO) { app.db.stats().recordPlay(songId, listenedMs) }
     }
 
+    /** The track and play state the widget last showed, so it's redrawn only on a real change. */
+    private var widgetShows: Pair<WidgetInfo?, Boolean>? = null
+
     /** Refreshes home screen widgets, if there are any. */
     private fun updateWidget() {
+        val playing = player.showsPause()
         val info = player.currentMediaItem?.toWidgetInfo()
-        val playing = player.isPlaying
+        val shows = info to playing
+        if (shows == widgetShows) return
+        widgetShows = shows
         val context = applicationContext
         scope.launch(Dispatchers.IO) { WidgetRenderer.render(context, info, playing) }
     }
@@ -291,7 +309,8 @@ class PlaybackService : MediaSessionService() {
         override fun onEvents(player: Player, events: Player.Events) {
             if (events.containsAny(
                     Player.EVENT_MEDIA_ITEM_TRANSITION,
-                    Player.EVENT_IS_PLAYING_CHANGED,
+                    Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                    Player.EVENT_PLAYBACK_STATE_CHANGED,
                     Player.EVENT_MEDIA_METADATA_CHANGED,
                 )
             ) {

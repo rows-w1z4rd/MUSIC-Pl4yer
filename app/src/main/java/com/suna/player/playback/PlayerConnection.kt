@@ -124,7 +124,7 @@ class PlayerConnection(private val context: Context) {
         _state.value = PlayerUiState(
             queue = queue,
             currentIndex = if (queue.isEmpty()) -1 else player.currentMediaItemIndex,
-            isPlaying = player.isPlaying,
+            isPlaying = player.showsPause(),
             durationMs = player.duration.coerceAtLeast(0),
             repeatMode = player.repeatMode,
             shuffle = player.shuffleModeEnabled,
@@ -235,7 +235,7 @@ class PlayerConnection(private val context: Context) {
 
     fun togglePlay() {
         val c = controller ?: return
-        if (c.isPlaying) {
+        if (c.showsPause()) {
             c.pause()
             return
         }
@@ -276,7 +276,7 @@ class PlayerConnection(private val context: Context) {
             SessionCommand(PlaybackService.COMMAND_REPEAT_TIMES, Bundle.EMPTY),
             Bundle().apply { putInt(PlaybackService.EXTRA_TIMES, times) },
         )
-        if (!c.isPlaying) togglePlay()
+        if (!c.showsPause()) togglePlay()
     }
 
     /** Jumps forward or back within the track, for holding the next and previous buttons. */

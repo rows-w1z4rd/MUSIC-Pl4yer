@@ -1,5 +1,8 @@
 package com.suna.player.ui.common
 
+import android.media.MediaMetadataRetriever
+import android.graphics.BitmapFactory
+import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Size
 import coil3.ImageLoader
@@ -22,11 +25,31 @@ data class TrackArt(val uri: Uri)
 /** Loads a [TrackArt] through Android's thumbnail service, which reads the file's own picture. */
 class TrackArtFetcher(private val data: TrackArt, private val options: Options) : Fetcher {
     override suspend fun fetch(): FetchResult {
-        val w = options.size.width.pxOrElse { 512 }.coerceIn(64, 1024)
-        val h = options.size.height.pxOrElse { 512 }.coerceIn(64, 1024)
-        val bitmap = options.context.contentResolver.loadThumbnail(data.uri, Size(w, h), null)
+        val w = options.size.width.pxOrElse { 512 }.coerceIn(64, 2048)
+        val h = options.size.height.pxOrElse { 512 }.coerceIn(64, 2048)
+        // Big covers (the player) come straight from the picture inside the file, at full
+        // quality; Android's thumbnail service can hand back a smaller, softer copy. Small ones
+        // (lists) keep using the thumbnail service, which is quick and cached.
+        val bitmap = (if (maxOf(w, h) > 600) embedded(w, h) else null)
+            ?: options.context.contentResolver.loadThumbnail(data.uri, Size(w.coerceAtMost(1024), h.coerceAtMost(1024)), null)
         return ImageFetchResult(image = bitmap.asImage(), isSampled = true, dataSource = DataSource.DISK)
     }
+
+    /** The file's own picture, scaled down only as far as still covers [w] x [h]. */
+    private fun embedded(w: Int, h: Int): Bitmap? = runCatching {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(options.context, data.uri)
+            val bytes = retriever.embeddedPicture ?: return@runCatching null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= w && bounds.outHeight / (sample * 2) >= h) sample *= 2
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        } finally {
+            retriever.release()
+        }
+    }.getOrNull()
 
     class Factory : Fetcher.Factory<TrackArt> {
         override fun create(data: TrackArt, options: Options, imageLoader: ImageLoader): Fetcher =
