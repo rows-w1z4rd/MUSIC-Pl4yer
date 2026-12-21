@@ -40,7 +40,11 @@ data class Lyrics(val lines: List<LyricLine>, val synced: Boolean) {
     companion object {
         private val stamp = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
         private val offsetTag = Regex("""^\[offset:\s*([+-]?\d+)]""", RegexOption.IGNORE_CASE)
-        private val infoTag = Regex("""^\[[a-zA-Z]+:.*]$""")
+        // Only real LRC info tags; a heading such as "[Chorus: x2]" is part of the lyrics.
+        private val infoTag = Regex(
+            """^\[(ar|ti|al|au|by|re|ve|la|length|offset|tool|id)\s*:.*]$""",
+            RegexOption.IGNORE_CASE,
+        )
 
         /**
          * Reads lyrics text. LRC style ("[01:23.45]words", several stamps per line allowed,
@@ -93,8 +97,16 @@ class LyricsRepository(private val context: Context, private val settings: Setti
     private var folderIndex: Map<String, Uri>? = null
     private var indexedFolder: String? = null
 
+    /** When the folder was last listed, and when each song was last found to have no lyrics. */
+    private var indexedAt = 0L
+    private val missedAt = HashMap<Long, Long>()
+
     init {
         TagOptionSingleton.getInstance().isAndroid = true
+    }
+
+    private companion object {
+        const val RECHECK_MS = 30_000L
     }
 
     suspend fun load(song: Song): Lyrics? = lock.withLock {
@@ -105,9 +117,15 @@ class LyricsRepository(private val context: Context, private val settings: Setti
             folderIndex = null
             indexedFolder = folder
         }
-        if (cache.containsKey(song.id)) return cache[song.id]
+        // "No lyrics" is only trusted for 30 seconds, so a .lrc added since is found without
+        // restarting the app.
+        val now = System.currentTimeMillis()
+        if (cache.containsKey(song.id) && (cache[song.id] != null || now - (missedAt[song.id] ?: 0L) < RECHECK_MS)) {
+            return cache[song.id]
+        }
         val found = withContext(Dispatchers.IO) { folder?.let { fromFolder(song, it) } ?: fromFile(song) }
         cache[song.id] = found
+        if (found == null) missedAt[song.id] = now else missedAt.remove(song.id)
         found
     }
 
@@ -117,14 +135,21 @@ class LyricsRepository(private val context: Context, private val settings: Setti
     private fun fromFolder(song: Song, folder: String): Lyrics? {
         if (folderIndex == null) {
             folderIndex = runCatching { indexFolder(Uri.parse(folder)) }.getOrDefault(emptyMap())
+            indexedAt = System.currentTimeMillis()
         }
-        val index = folderIndex ?: return null
         val names = listOfNotNull(
             fileBaseName(song.uri),
             "${song.artist} - ${song.title}",
             song.title,
         ).map { it.lowercase().trim() }
-        val match = names.firstNotNullOfOrNull { index[it] } ?: return null
+        var match = names.firstNotNullOfOrNull { folderIndex?.get(it) }
+        // Not there: if the folder listing is old, list it again once, in case the file is new.
+        if (match == null && System.currentTimeMillis() - indexedAt > RECHECK_MS) {
+            folderIndex = runCatching { indexFolder(Uri.parse(folder)) }.getOrDefault(emptyMap())
+            indexedAt = System.currentTimeMillis()
+            match = names.firstNotNullOfOrNull { folderIndex?.get(it) }
+        }
+        if (match == null) return null
         return runCatching {
             context.contentResolver.openInputStream(match)?.use { it.readBytes().toString(Charsets.UTF_8) }
         }.getOrNull()?.let(Lyrics::parse)

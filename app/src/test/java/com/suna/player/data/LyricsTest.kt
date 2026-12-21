@@ -49,4 +49,11 @@ class LyricsTest {
         assertEquals(1, l.lineAt(8999))
         assertEquals(2, l.lineAt(60_000))
     }
+
+    @Test
+    fun headingsStayInPlainLyrics() {
+        val lyrics = Lyrics.parse("[ar:Someone]\n[Chorus: x2]\nfirst line\nsecond line")!!
+        assertFalse(lyrics.synced)
+        assertEquals(listOf("[Chorus: x2]", "first line", "second line"), lyrics.lines.map { it.text })
+    }
 }
