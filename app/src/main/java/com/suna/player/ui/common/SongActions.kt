@@ -1,5 +1,9 @@
 package com.suna.player.ui.common
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import android.app.Activity
 import android.content.ClipData
@@ -73,13 +77,17 @@ fun shareSongs(context: Context, songs: List<Song>) {
  * refreshes by itself once the files are gone.
  */
 @Composable
-fun rememberDeleteSongs(onDeleted: () -> Unit = {}): (List<Song>) -> Unit {
+fun rememberDeleteSongs(onDeleted: (List<Song>) -> Unit = {}): (List<Song>) -> Unit {
     val context = LocalContext.current
+    // The songs Android is asking about, handed back once the user agrees.
+    var asking by remember { mutableStateOf<List<Song>>(emptyList()) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-        if (it.resultCode == Activity.RESULT_OK) onDeleted()
+        if (it.resultCode == Activity.RESULT_OK) onDeleted(asking)
+        asking = emptyList()
     }
     return { songs ->
         if (songs.isNotEmpty()) {
+            asking = songs
             val request = MediaStore.createDeleteRequest(context.contentResolver, songs.map { it.uri })
             launcher.launch(IntentSenderRequest.Builder(request.intentSender).build())
         }

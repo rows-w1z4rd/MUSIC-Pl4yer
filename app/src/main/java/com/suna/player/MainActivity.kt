@@ -297,7 +297,13 @@ private fun MainContent(app: SunaApp, appearance: Appearance, wallpaper: ImageBi
     val songsOf: (List<Long>) -> List<Song> = { ids ->
         ids.mapNotNull { id -> playlists.find { it.id == id } }.flatMap { it.songIds }.mapNotNull { songsById[it] }
     }
-    val deleteSongs = rememberDeleteSongs(onDeleted = selection::clear)
+    val deleteSongs = rememberDeleteSongs(
+        onDeleted = { deleted ->
+            selection.clear()
+            // Gone from the phone: out of the queue too, as with hiding.
+            player.removeFromQueue(deleted.mapTo(HashSet()) { it.id })
+        },
+    )
     val playNext: (Song) -> Unit = { player.playNext(listOf(it)) }
     val openSongOptions: (Song) -> Unit = { optionsFor = OptionsTarget(it, playlistId = null) }
 
