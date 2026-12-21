@@ -1,5 +1,11 @@
 package com.suna.player
 
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
+import androidx.core.app.ActivityCompat
+import android.provider.Settings
+import android.content.ContextWrapper
+import android.app.Activity
 import com.suna.player.data.mergeOrder
 import androidx.compose.runtime.derivedStateOf
 import com.suna.player.ui.common.LocalListCovered
@@ -192,12 +198,32 @@ private fun AppRoot(app: SunaApp, appearance: Appearance, wallpaper: ImageBitmap
                 PackageManager.PERMISSION_GRANTED,
         )
     }
+    // True once Android has said no and won't show its own prompt again.
+    var blocked by remember { mutableStateOf(false) }
     val askPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { granted = it }
+    ) { ok ->
+        granted = ok
+        val activity = context.findActivity()
+        blocked = !ok && activity != null &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.READ_MEDIA_AUDIO)
+    }
+    // Coming back from Settings (or anywhere): check again, so the library opens by itself.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        granted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+    }
 
     if (!granted) {
-        PermissionScreen(onAllow = { askPermission.launch(Manifest.permission.READ_MEDIA_AUDIO) })
+        PermissionScreen(
+            blocked = blocked,
+            onAllow = { askPermission.launch(Manifest.permission.READ_MEDIA_AUDIO) },
+            onOpenSettings = {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                )
+            },
+        )
     } else {
         LaunchedEffect(Unit) { app.library.start() }
         MainContent(app, appearance, wallpaper)
@@ -800,7 +826,7 @@ private fun MainContent(app: SunaApp, appearance: Appearance, wallpaper: ImageBi
 }
 
 @Composable
-private fun PermissionScreen(onAllow: () -> Unit) {
+private fun PermissionScreen(blocked: Boolean, onAllow: () -> Unit, onOpenSettings: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -808,14 +834,29 @@ private fun PermissionScreen(onAllow: () -> Unit) {
     ) {
         Text("Your music stays on your phone", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "MU51C needs permission to read the audio files on this phone. " +
-                "It has no internet access.",
+            if (blocked) {
+                "Android won't ask again. In the app's settings, open Permissions and allow " +
+                    "Music and audio, then come back."
+            } else {
+                "MU51C needs permission to read the audio files on this phone. " +
+                    "It has no internet access."
+            },
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 12.dp, bottom = 24.dp),
         )
-        Button(onClick = onAllow) { Text("Allow access to music") }
+        if (blocked) {
+            Button(onClick = onOpenSettings) { Text("Open settings") }
+        } else {
+            Button(onClick = onAllow) { Text("Allow access to music") }
+        }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 /** Extra on the launch intent: which library tab to open on (from a home screen shortcut). */
