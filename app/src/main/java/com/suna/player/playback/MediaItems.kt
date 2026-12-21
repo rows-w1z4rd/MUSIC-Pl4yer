@@ -8,6 +8,7 @@ import com.suna.player.data.Song
 
 private const val EXTRA_PLAY_NEXT = "suna.playNext"
 private const val EXTRA_ALBUM_ID = "suna.albumId"
+private const val EXTRA_DURATION = "suna.durationMs"
 
 fun buildMediaItem(
     mediaId: String,
@@ -17,6 +18,8 @@ fun buildMediaItem(
     album: String,
     albumId: Long,
     playNext: Boolean,
+    /** The library's length, shown until the player has read the file itself. */
+    durationMs: Long = 0L,
 ): MediaItem =
     MediaItem.Builder()
         .setMediaId(mediaId)
@@ -36,6 +39,7 @@ fun buildMediaItem(
                     Bundle().apply {
                         putBoolean(EXTRA_PLAY_NEXT, playNext)
                         putLong(EXTRA_ALBUM_ID, albumId)
+                        putLong(EXTRA_DURATION, durationMs)
                     },
                 )
                 .build(),
@@ -43,13 +47,16 @@ fun buildMediaItem(
         .build()
 
 fun Song.toMediaItem(playNext: Boolean = false): MediaItem =
-    buildMediaItem(id.toString(), uri, title, artist, album, albumId, playNext)
+    buildMediaItem(id.toString(), uri, title, artist, album, albumId, playNext, durationMs)
 
 fun MediaItem.isPlayNext(): Boolean =
     mediaMetadata.extras?.getBoolean(EXTRA_PLAY_NEXT, false) ?: false
 
 fun MediaItem.albumId(): Long =
     mediaMetadata.extras?.getLong(EXTRA_ALBUM_ID, -1L) ?: -1L
+
+fun MediaItem.knownDurationMs(): Long =
+    mediaMetadata.extras?.getLong(EXTRA_DURATION, 0L) ?: 0L
 
 fun MediaItem.playableUri(): Uri? =
     localConfiguration?.uri ?: requestMetadata.mediaUri

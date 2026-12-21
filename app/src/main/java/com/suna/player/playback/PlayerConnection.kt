@@ -139,7 +139,10 @@ class PlayerConnection(private val context: Context) {
             queue = queue,
             currentIndex = if (queue.isEmpty()) -1 else player.currentMediaItemIndex,
             isPlaying = player.showsPause(),
-            durationMs = player.duration.coerceAtLeast(0),
+            // Before the file is read (a restored queue, not played yet) the player doesn't know
+            // the length; show the library's instead of 0:00.
+            durationMs = player.duration.takeIf { it > 0 }
+                ?: player.currentMediaItem?.knownDurationMs() ?: 0L,
             repeatMode = player.repeatMode,
             shuffle = player.shuffleModeEnabled,
             repeatsLeft = (player as? MediaController)?.sessionExtras

@@ -44,7 +44,8 @@ class QueueStore(context: Context) {
                     .put("artist", meta.artist?.toString() ?: "")
                     .put("album", meta.albumTitle?.toString() ?: "")
                     .put("albumId", item.albumId())
-                    .put("playNext", item.isPlayNext()),
+                    .put("playNext", item.isPlayNext())
+                    .put("durationMs", item.knownDurationMs()),
             )
         }
         file.writeAtomically(array.toString())
@@ -65,6 +66,7 @@ class QueueStore(context: Context) {
                     album = o.optString("album"),
                     albumId = o.optLong("albumId", -1L),
                     playNext = o.optBoolean("playNext", false),
+                    durationMs = o.optLong("durationMs", 0L),
                 )
             }
             Saved(items, prefs.getInt(KEY_INDEX, 0), prefs.getLong(KEY_POSITION, 0L))
