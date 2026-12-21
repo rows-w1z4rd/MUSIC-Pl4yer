@@ -1,5 +1,6 @@
 package com.suna.player.ui.library
 
+import com.suna.player.ui.common.TrackArtFetcher
 import com.suna.player.ui.common.TrackArt
 import android.app.Activity
 import android.content.Intent
@@ -134,6 +135,7 @@ fun EditTrackScreen(
                     // Show the new cover everywhere instead of the cached old one.
                     SingletonImageLoader.get(context).memoryCache?.clear()
                     SingletonImageLoader.get(context).diskCache?.clear()
+                    TrackArtFetcher.forgetMissing()
                 }
                 saving = false
                 if (ok) leave(true) else failed = true
