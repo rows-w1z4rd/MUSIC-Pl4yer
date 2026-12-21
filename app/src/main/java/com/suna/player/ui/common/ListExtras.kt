@@ -1,5 +1,8 @@
 package com.suna.player.ui.common
 
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
 import com.suna.player.R
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
@@ -73,15 +76,33 @@ val LocalListStyle = compositionLocalOf { ListStyle.INSET }
 val LocalSliderMode = compositionLocalOf { SliderMode.SCROLLING }
 val LocalJumpColor = compositionLocalOf { JumpColor.THEME }
 
+/** True while the full player covers the lists, so their playing dots can rest. */
+val LocalListCovered = compositionLocalOf { false }
+
 /**
  * Samsung Music's "now playing" mark: three little columns of dots that rise and fall while
  * the music plays, and rest when it's paused.
  */
 @Composable
 fun PlayingBars(playing: Boolean, color: Color, modifier: Modifier = Modifier) {
-    val t = rememberInfiniteTransition(label = "playingBars")
-    val phase by t.animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "phase")
+    // The dots only ever take four heights, so stepping the wave about 8 times a second looks
+    // the same as a smooth animation while redrawing far less. It only moves while the music
+    // plays, the app is on screen and the full player isn't covering the list; the phase is
+    // read only while drawing, so a step redraws the dots and nothing else.
+    val covered = LocalListCovered.current
+    val phase = remember { mutableFloatStateOf(0f) }
+    val lifecycle = LocalLifecycleOwner.current
+    LaunchedEffect(playing, covered, lifecycle) {
+        if (!playing || covered) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                phase.floatValue = (phase.floatValue + 0.125f) % 1f
+                delay(112)
+            }
+        }
+    }
     Canvas(modifier.size(18.dp).semantics { contentDescription = if (playing) "Playing" else "Paused" }) {
+        val phase = phase.floatValue
         val dot = size.width / 9f
         val rest = floatArrayOf(2f, 3f, 1f)
         repeat(3) { col ->

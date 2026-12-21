@@ -1,5 +1,7 @@
 package com.suna.player
 
+import androidx.compose.runtime.derivedStateOf
+import com.suna.player.ui.common.LocalListCovered
 import com.suna.player.ui.common.LocalJumpColor
 import com.suna.player.data.JumpColor
 import com.suna.player.ui.common.NowPlaying
@@ -270,6 +272,8 @@ private fun MainContent(app: SunaApp, appearance: Appearance, wallpaper: ImageBi
     val openSongOptions: (Song) -> Unit = { optionsFor = OptionsTarget(it, playlistId = null) }
 
     LaunchedEffect(showPlayer) { if (!showPlayer) expansion.snapTo(0f) }
+    // Flips only when the player is fully open or leaves that, never on every frame of a drag.
+    val listCovered by remember { derivedStateOf { expansion.value >= 0.999f } }
     // Picking songs also ends when leaving the page it started on.
     LaunchedEffect(route) {
         selection.clear()
@@ -289,6 +293,7 @@ private fun MainContent(app: SunaApp, appearance: Appearance, wallpaper: ImageBi
             LocalListStyle provides listStyle,
             LocalSliderMode provides sliderMode,
             LocalJumpColor provides jumpColor,
+            LocalListCovered provides listCovered,
         ) {
             // Pages slide side by side, never fading, and never overlap, so the wallpaper stays
             // still behind them.
