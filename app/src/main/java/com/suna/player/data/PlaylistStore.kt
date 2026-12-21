@@ -1,5 +1,6 @@
 package com.suna.player.data
 
+import android.util.Log
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
@@ -97,7 +98,8 @@ class PlaylistStore(private val context: Context, private val db: SunaDb) {
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
         bitmap.recycle()
         file.absolutePath
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        Log.w("MU51C", "Couldn't save the playlist cover", e)
         null
     }
 
@@ -135,7 +137,8 @@ class PlaylistStore(private val context: Context, private val db: SunaDb) {
                 )
             }
             file.renameTo(File(context.filesDir, "playlists.json.imported"))
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w("MU51C", "The old playlist import failed; it will be tried again", e)
             // Leave the file in place so nothing is lost; the import is retried next launch.
         }
     }

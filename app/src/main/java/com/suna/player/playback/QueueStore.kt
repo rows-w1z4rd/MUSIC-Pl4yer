@@ -1,5 +1,6 @@
 package com.suna.player.playback
 
+import android.util.Log
 import android.content.Context
 import android.net.Uri
 import androidx.media3.common.MediaItem
@@ -67,7 +68,8 @@ class QueueStore(context: Context) {
                 )
             }
             Saved(items, prefs.getInt(KEY_INDEX, 0), prefs.getLong(KEY_POSITION, 0L))
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w("MU51C", "The saved queue couldn't be read; starting with an empty one", e)
             null
         }
     }

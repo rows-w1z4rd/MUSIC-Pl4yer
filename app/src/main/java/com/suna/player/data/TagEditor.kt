@@ -1,5 +1,6 @@
 package com.suna.player.data
 
+import android.util.Log
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
@@ -71,7 +72,8 @@ class TagEditor(private val context: Context) {
                 cover = tag?.firstArtwork?.binaryData,
             )
             Draft(song, original, path) to info
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w("MU51C", "Couldn't open the track's tags for editing", e)
             null
         }
     }
@@ -101,7 +103,8 @@ class TagEditor(private val context: Context) {
                 tag.setField(art)
             }
             audio.commit()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w("MU51C", "Couldn't write the new tags", e)
             edited.delete()
             return@withContext false
         }
@@ -127,7 +130,8 @@ class TagEditor(private val context: Context) {
             from.inputStream().use { it.copyTo(out) }
         }
         true
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        Log.w("MU51C", "Couldn't write the edited file over the track", e)
         false
     }
 
