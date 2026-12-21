@@ -134,6 +134,7 @@ class PlayerConnection(private val context: Context) {
         controller?.removeListener(listener)
         controller = null
         waitingPlay = null
+        retried = false
         future?.let { MediaController.releaseFuture(it) }
         future = null
     }
