@@ -1,5 +1,7 @@
 package com.suna.player
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
 import androidx.core.app.ActivityCompat
@@ -454,6 +456,18 @@ private fun MainContent(app: SunaApp, appearance: Appearance, wallpaper: ImageBi
                         delay(350)
                         // Tracks the screen can't show right now keep their places.
                         app.playlists.reorder(id, mergeOrder(playlist?.songIds ?: order, order))
+                    }
+                    // Leaving the page within that moment after a drag: save the order now.
+                    val unsavedOrder by rememberUpdatedState(dragOrder)
+                    val savedIds by rememberUpdatedState(playlist?.songIds)
+                    DisposableEffect(id) {
+                        onDispose {
+                            unsavedOrder?.let { order ->
+                                val full = savedIds ?: order
+                                val merged = mergeOrder(full, order)
+                                if (merged != full) app.playlists.reorder(id, merged)
+                            }
+                        }
                     }
                     val pickCover = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
                         if (uri != null) app.playlists.setCover(id, uri)
