@@ -114,7 +114,8 @@ fun EditTrackScreen(
         draft?.let { if (!saved) editor.discard(it) }
         onDone(saved)
     }
-    BackHandler(enabled = !saving) { leave(false) }
+    // Always caught, so Back during a save waits for it instead of leaving the screen.
+    BackHandler(enabled = true) { if (!saving) leave(false) }
 
     val info = TrackInfo(title, artist, album, genre, year, lyrics, cover)
     val changed = original != null && (
