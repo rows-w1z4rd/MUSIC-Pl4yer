@@ -1,5 +1,6 @@
 package com.suna.player.playback
 
+import androidx.media3.common.util.UnstableApi
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -16,6 +17,7 @@ import java.util.concurrent.Executors
  * do: that finds the cover inside the file and also a cover.jpg or folder.jpg beside it, which
  * the player library alone would miss. Anything else goes to Media3's usual loader.
  */
+@androidx.annotation.OptIn(UnstableApi::class)
 class TrackBitmapLoader(context: Context) : BitmapLoader {
     private val resolver = context.applicationContext.contentResolver
     private val fallback = DataSourceBitmapLoader.Builder(context).build()

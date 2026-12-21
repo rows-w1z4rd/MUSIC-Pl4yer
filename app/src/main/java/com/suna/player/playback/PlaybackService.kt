@@ -1,5 +1,8 @@
 package com.suna.player.playback
 
+import androidx.media3.common.util.UnstableApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import com.suna.player.widget.WidgetInfo
 import androidx.media3.exoplayer.DefaultLoadControl
 import android.media.audiofx.AudioEffect
@@ -40,6 +43,7 @@ import kotlinx.coroutines.withContext
  * Owns the player. Media3 keeps it in the foreground (with the media notification) only while
  * music is playing, and provides lock screen, Bluetooth and headset controls.
  */
+@androidx.annotation.OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
 
     private var session: MediaSession? = null
@@ -287,7 +291,8 @@ class PlaybackService : MediaSessionService() {
     /** Swiping the app away stops everything unless music is actually playing. */
     override fun onTaskRemoved(rootIntent: Intent?) {
         savePosition()
-        if (!player.playWhenReady || player.mediaItemCount == 0) {
+        val stopped = player.playbackState == Player.STATE_ENDED || player.playbackState == Player.STATE_IDLE
+        if (!player.playWhenReady || player.mediaItemCount == 0 || stopped) {
             stopSelf()
         }
     }
@@ -295,6 +300,7 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         sendBroadcast(effectsIntent(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION))
         savePosition()
+        positionSaver?.cancel()
         val info = player.currentMediaItem?.toWidgetInfo()
         val context = applicationContext
         Thread { WidgetRenderer.render(context, info, isPlaying = false) }.start()
@@ -303,6 +309,29 @@ class PlaybackService : MediaSessionService() {
         player.release()
         scope.cancel()
         super.onDestroy()
+    }
+
+    /** The track whose play was counted when the queue ended, so it isn't counted again. */
+    private var countedAtEnd: String? = null
+
+    /** Files that failed one after another; reset once something plays. */
+    private var errorsInRow = 0
+
+    /** Saves the position every 10 seconds while playing, so a crash resumes close to it. */
+    private var positionSaver: Job? = null
+
+    private fun keepSavingPosition(playing: Boolean) {
+        positionSaver?.cancel()
+        positionSaver = if (playing) {
+            scope.launch {
+                while (true) {
+                    delay(10_000)
+                    savePosition()
+                }
+            }
+        } else {
+            null
+        }
     }
 
     private inner class PlayerEvents : Player.Listener {
@@ -317,6 +346,7 @@ class PlaybackService : MediaSessionService() {
                 updateWidget()
             }
             if (!restoreDone) return
+            if (events.contains(Player.EVENT_IS_PLAYING_CHANGED)) keepSavingPosition(player.isPlaying)
             // Topping up while the last track plays keeps the change of track gapless.
             if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_REPEAT_MODE_CHANGED)) {
                 topUpQueue()
@@ -358,7 +388,11 @@ class PlaybackService : MediaSessionService() {
         ) {
             val item = oldPosition.mediaItem ?: return
             val finished = reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
-            val left = oldPosition.mediaItemIndex != newPosition.mediaItemIndex
+            // A new list can put a different track at the same position number, so the track
+            // itself is compared too. A repeat loop keeps both the same.
+            val left = oldPosition.mediaItemIndex != newPosition.mediaItemIndex ||
+                reason == Player.DISCONTINUITY_REASON_REMOVE ||
+                item.mediaId != newPosition.mediaItem?.mediaId
             if (left) clearPlayNext(oldPosition.mediaItemIndex, item.mediaId)
             if (repeatsLeft > 0) {
                 when {
@@ -368,15 +402,26 @@ class PlaybackService : MediaSessionService() {
                     left -> stopRepeats(restore = true)
                 }
             }
-            if (finished || (left && oldPosition.positionMs >= MIN_COUNTED_MS)) {
+            // The last track of a queue was already counted when the queue ended; starting over
+            // isn't a second play of it.
+            val alreadyCounted = !finished && countedAtEnd == item.mediaId
+            if (!alreadyCounted && (finished || (left && oldPosition.positionMs >= MIN_COUNTED_MS))) {
                 recordPlay(item, oldPosition.positionMs)
             }
+            countedAtEnd = null
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) errorsInRow = 0
         }
 
         /** The last song of the queue ends without a transition, so it is counted here. */
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_ENDED) {
-                player.currentMediaItem?.let { recordPlay(it, player.duration.coerceAtLeast(0)) }
+                player.currentMediaItem?.let {
+                    recordPlay(it, player.duration.coerceAtLeast(0))
+                    countedAtEnd = it.mediaId
+                }
                 // Normally the queue was topped up earlier; this catches a queue that reached
                 // its end some other way (for example, endless play was just switched on).
                 if (topUpQueue() && player.hasNextMediaItem()) {
@@ -388,6 +433,10 @@ class PlaybackService : MediaSessionService() {
 
         /** A file that was deleted or cannot be decoded is skipped instead of stopping. */
         override fun onPlayerError(error: PlaybackException) {
+            // Every track failing (a folder deleted, an SD card out) would otherwise skip round
+            // and round for ever with repeat on.
+            errorsInRow++
+            if (errorsInRow >= player.mediaItemCount) return
             if (player.hasNextMediaItem()) {
                 player.seekToNextMediaItem()
                 player.prepare()
