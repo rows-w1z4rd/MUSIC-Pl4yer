@@ -460,8 +460,12 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            // A new list: the track it starts on starts the shuffled round too.
-            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) putCurrentFirst()
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
+                // A new list: the track it starts on starts the shuffled round too, and files
+                // that failed in the old list don't count against the new one.
+                putCurrentFirst()
+                errorsInRow = 0
+            }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
