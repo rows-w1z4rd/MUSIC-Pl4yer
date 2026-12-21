@@ -166,3 +166,14 @@ class FavoritesStore(db: SunaDb) {
 
     fun toggle(songId: Long) = set(songId, songId !in ids.value)
 }
+
+/**
+ * The playlist's full order after rows were dragged on screen. [shownNewOrder] holds only the
+ * tracks the screen could show (those in the library right now), in their new order; the others
+ * (a removed SD card, a library still loading) keep their places instead of being dropped.
+ */
+fun mergeOrder(full: List<Long>, shownNewOrder: List<Long>): List<Long> {
+    val shown = shownNewOrder.toHashSet()
+    val next = shownNewOrder.iterator()
+    return full.map { id -> if (id in shown && next.hasNext()) next.next() else id }
+}

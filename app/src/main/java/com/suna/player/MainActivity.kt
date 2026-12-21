@@ -1,5 +1,6 @@
 package com.suna.player
 
+import com.suna.player.data.mergeOrder
 import androidx.compose.runtime.derivedStateOf
 import com.suna.player.ui.common.LocalListCovered
 import com.suna.player.ui.common.LocalJumpColor
@@ -415,7 +416,8 @@ private fun MainContent(app: SunaApp, appearance: Appearance, wallpaper: ImageBi
                     // the database and dropped again once the database has caught up.
                     var dragOrder by remember { mutableStateOf<List<Long>?>(null) }
                     LaunchedEffect(playlist?.songIds) {
-                        if (dragOrder == playlist?.songIds) dragOrder = null
+                        val full = playlist?.songIds ?: return@LaunchedEffect
+                        if (dragOrder?.let { mergeOrder(full, it) } == full) dragOrder = null
                     }
                     val shownSongs = remember(dragOrder, playlistSongs, songsById) {
                         dragOrder?.mapNotNull { songsById[it] } ?: playlistSongs
@@ -423,7 +425,8 @@ private fun MainContent(app: SunaApp, appearance: Appearance, wallpaper: ImageBi
                     LaunchedEffect(dragOrder) {
                         val order = dragOrder ?: return@LaunchedEffect
                         delay(350)
-                        app.playlists.reorder(id, order)
+                        // Tracks the screen can't show right now keep their places.
+                        app.playlists.reorder(id, mergeOrder(playlist?.songIds ?: order, order))
                     }
                     val pickCover = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
                         if (uri != null) app.playlists.setCover(id, uri)
