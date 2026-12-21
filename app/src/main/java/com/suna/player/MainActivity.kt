@@ -226,6 +226,7 @@ private fun MainContent(app: SunaApp, appearance: Appearance, wallpaper: ImageBi
     val songsById = remember(allSongs) { allSongs.associateBy { it.id } }
     val hideSong: (Song) -> Unit = { song ->
         app.hidden.hide(listOf(song.id))
+        player.removeFromQueue(setOf(song.id))
         player.notify("\"${song.title}\" is hidden. Unhide it in Settings.")
     }
 

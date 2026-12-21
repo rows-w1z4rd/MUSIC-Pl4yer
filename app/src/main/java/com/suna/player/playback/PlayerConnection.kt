@@ -57,6 +57,12 @@ class PlayerConnection(private val context: Context) {
     }
 
     private var controller: MediaController? = null
+
+    /** A play request made before the link to the player was up; run once it is. */
+    private var waitingPlay: (() -> Unit)? = null
+
+    /** Whether a failed link has already been tried a second time. */
+    private var retried = false
     private var future: ListenableFuture<MediaController>? = null
 
     private val _state = MutableStateFlow(PlayerUiState())
@@ -91,8 +97,15 @@ class PlayerConnection(private val context: Context) {
                     controller = c
                     c.addListener(listener)
                     publish(c, rebuildQueue = true)
+                    retried = false
+                    waitingPlay?.let { waitingPlay = null; it() }
                 } catch (_: Exception) {
                     future = null
+                    // One more try: the service may simply have been starting up.
+                    if (!retried) {
+                        retried = true
+                        connect()
+                    }
                 }
             },
             ContextCompat.getMainExecutor(context),
@@ -111,6 +124,7 @@ class PlayerConnection(private val context: Context) {
     fun release() {
         controller?.removeListener(listener)
         controller = null
+        waitingPlay = null
         future?.let { MediaController.releaseFuture(it) }
         future = null
     }
@@ -147,7 +161,12 @@ class PlayerConnection(private val context: Context) {
     private val hiddenIds: Set<Long> get() = (context.applicationContext as SunaApp).hidden.ids.value
 
     fun play(all: List<Song>, startIndex: Int, source: String? = null) {
-        val c = controller ?: return
+        val c = controller ?: run {
+            // Tapped before the link to the player is up: play it as soon as it is.
+            waitingPlay = { play(all, startIndex, source) }
+            connect()
+            return
+        }
         // Hidden tracks never play from a list; only the very track tapped is kept.
         val tapped = all.getOrNull(startIndex)
         val songs = all.filter { it.id !in hiddenIds || it == tapped }
@@ -213,6 +232,14 @@ class PlayerConnection(private val context: Context) {
     fun removeFromQueue(index: Int) {
         val c = controller ?: return
         if (index in 0 until c.mediaItemCount) c.removeMediaItem(index)
+    }
+
+    /** Takes these tracks out of the queue, except the one playing now. */
+    fun removeFromQueue(ids: Set<Long>) {
+        val c = controller ?: return
+        for (i in c.mediaItemCount - 1 downTo 0) {
+            if (i != c.currentMediaItemIndex && c.getMediaItemAt(i).mediaId.toLongOrNull() in ids) c.removeMediaItem(i)
+        }
     }
 
     fun moveInQueue(from: Int, to: Int) {
@@ -283,7 +310,7 @@ class PlayerConnection(private val context: Context) {
     fun nudge(deltaMs: Long) {
         val c = controller ?: return
         val duration = c.duration.takeIf { it > 0 } ?: return
-        c.seekTo((c.currentPosition + deltaMs).coerceIn(0, duration - 500))
+        c.seekTo((c.currentPosition + deltaMs).coerceIn(0, (duration - 500).coerceAtLeast(0)))
     }
 
     fun cycleRepeat() {
