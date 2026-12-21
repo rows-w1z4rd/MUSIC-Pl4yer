@@ -1,5 +1,6 @@
 package com.suna.player.ui.settings
 
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.material.icons.rounded.MyLocation
 import com.suna.player.data.JumpColor
 import androidx.compose.material3.OutlinedButton
@@ -957,6 +958,10 @@ private fun TabsPage(enabled: List<LibraryTab>, onChange: (List<LibraryTab>) -> 
     val rowHeight = 54.dp
     val rowPx = with(LocalDensity.current) { rowHeight.toPx() }
     val order = remember(enabled) { mutableStateListOf(*enabled.toTypedArray()) }
+    // The drag handlers keep running between drags, so they use the latest list (the one
+    // they started with may still hold a tab that was hidden since).
+    val latestOrder by rememberUpdatedState(order)
+    val latestOnChange by rememberUpdatedState(onChange)
     var dragging by remember { mutableStateOf<LibraryTab?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     val hidden = LibraryTab.entries.filterNot { it in order }
@@ -1010,7 +1015,7 @@ private fun TabsPage(enabled: List<LibraryTab>, onChange: (List<LibraryTab>) -> 
                                         onDragEnd = {
                                             dragging = null
                                             dragOffset = 0f
-                                            onChange(order.toList())
+                                            latestOnChange(latestOrder.toList())
                                         },
                                         onDragCancel = {
                                             dragging = null
@@ -1019,13 +1024,14 @@ private fun TabsPage(enabled: List<LibraryTab>, onChange: (List<LibraryTab>) -> 
                                         onDrag = { change, amount ->
                                             change.consume()
                                             dragOffset += amount.y
-                                            val from = order.indexOf(tab)
+                                            val list = latestOrder
+                                            val from = list.indexOf(tab)
                                             // Swap with a neighbor once the row is dragged halfway over it.
-                                            if (dragOffset > rowPx / 2 && from < order.lastIndex) {
-                                                order.add(from + 1, order.removeAt(from))
+                                            if (dragOffset > rowPx / 2 && from < list.lastIndex) {
+                                                list.add(from + 1, list.removeAt(from))
                                                 dragOffset -= rowPx
                                             } else if (dragOffset < -rowPx / 2 && from > 0) {
-                                                order.add(from - 1, order.removeAt(from))
+                                                list.add(from - 1, list.removeAt(from))
                                                 dragOffset += rowPx
                                             }
                                         },

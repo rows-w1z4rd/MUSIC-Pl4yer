@@ -322,6 +322,9 @@ fun SongList(
     // The row being dragged follows the finger; it swaps places with a neighbour once it has
     // moved past half of that neighbour.
     val current by rememberUpdatedState(songs)
+    // A row's drag handler keeps running between drags: it must report moves against the
+    // latest order, not the one from its first drag.
+    val move by rememberUpdatedState(onMove)
     var dragged by remember { mutableStateOf<Long?>(null) }
     var dragY by remember { mutableFloatStateOf(0f) }
 
@@ -352,10 +355,10 @@ fun SongList(
                                 val at = current.indexOfFirst { it.id == song.id }
                                 val step = rowHeight.toFloat()
                                 if (dragY > step / 2 && at < current.lastIndex) {
-                                    onMove(at, at + 1)
+                                    move?.invoke(at, at + 1)
                                     dragY -= step
                                 } else if (dragY < -step / 2 && at > 0) {
-                                    onMove(at, at - 1)
+                                    move?.invoke(at, at - 1)
                                     dragY += step
                                 }
                             }
