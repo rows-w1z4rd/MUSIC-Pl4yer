@@ -1,5 +1,8 @@
 package com.suna.player.ui.player
 
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
@@ -84,11 +87,16 @@ fun LyricsView(
 private fun Lines(lyrics: Lyrics, player: PlayerConnection, playing: Boolean, bright: Color, dim: Color, sidePadding: Dp) {
     // A finer clock than the seek bar's, so lines change right on the beat.
     var position by remember { mutableLongStateOf(player.positionMs()) }
-    LaunchedEffect(playing, lyrics) {
+    val lifecycle = LocalLifecycleOwner.current
+    LaunchedEffect(playing, lyrics, lifecycle) {
         position = player.positionMs()
-        while (playing && lyrics.synced) {
-            position = player.positionMs()
-            delay(120)
+        if (!playing || !lyrics.synced) return@LaunchedEffect
+        // Only while the app is on screen: nothing to show with the screen off.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                position = player.positionMs()
+                delay(120)
+            }
         }
     }
     val current = lyrics.lineAt(position)

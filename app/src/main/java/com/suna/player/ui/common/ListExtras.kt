@@ -216,15 +216,14 @@ fun BoxScope.ListScrollExtras(
             if (!scrolling) lastStop = now
         }
     }
-    LaunchedEffect(state) {
-        while (true) {
+    // The clock for a session runs only while one is going, not for as long as the list exists.
+    LaunchedEffect(state, sessionStart != 0L) {
+        while (sessionStart != 0L) {
             val now = System.currentTimeMillis()
-            if (sessionStart != 0L) {
-                elapsed = now - sessionStart
-                if (!state.isScrollInProgress && !dragging && now - lastStop > 1500) {
-                    sessionStart = 0L
-                    elapsed = 0L
-                }
+            elapsed = now - sessionStart
+            if (!state.isScrollInProgress && !dragging && now - lastStop > 1500) {
+                sessionStart = 0L
+                elapsed = 0L
             }
             delay(200)
         }
