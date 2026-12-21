@@ -322,7 +322,10 @@ class PlayerConnection(private val context: Context) {
     }
 
     fun seekTo(positionMs: Long) {
-        controller?.seekTo(positionMs)
+        val c = controller ?: return
+        // Named with its track, because a queue restored at launch isn't loaded until play is
+        // pressed, and until then the player ignores a plain seek within the track.
+        c.seekTo(c.currentMediaItemIndex, positionMs)
     }
 
     fun positionMs(): Long = controller?.currentPosition?.coerceAtLeast(0) ?: 0L

@@ -1,5 +1,6 @@
 package com.suna.player.ui.player
 
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.alpha
 import com.suna.player.data.Lyrics
 import androidx.compose.material.icons.rounded.Lyrics
@@ -565,7 +566,8 @@ private fun FullPlayer(
     val accent = MaterialTheme.colorScheme.primary
     var scrub by remember { mutableStateOf<Float?>(null) }
     val position = rememberPosition(player, active = true, key = current.mediaId)
-    var shownPosition by remember(position) { mutableLongStateOf(position) }
+    // A new track starts from its own position, never from where the last one was dragged to.
+    var shownPosition by remember(position, current.mediaId) { mutableLongStateOf(position) }
     val duration = state.durationMs
     // While the play button is held: how many repeats are being counted up.
     var counting by remember { mutableIntStateOf(0) }
@@ -917,6 +919,10 @@ private fun SeekBar(
 ) {
     val stage = stageColors()
     var held by remember { mutableStateOf(false) }
+    // The touch handlers keep running from one touch to the next, also across a change of
+    // track, so they call the latest callbacks (which know the new track's length).
+    val scrubTo by rememberUpdatedState(onScrub)
+    val scrubDone by rememberUpdatedState(onScrubEnd)
     val thickness by animateDpAsState(if (held) 6.dp else 3.dp, label = "seekThickness")
     val dot by animateDpAsState(if (held) 8.dp else 5.dp, label = "seekDot")
 
@@ -927,8 +933,8 @@ private fun SeekBar(
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 detectTapGestures(onTap = {
-                    onScrub((it.x / size.width).coerceIn(0f, 1f))
-                    onScrubEnd()
+                    scrubTo((it.x / size.width).coerceIn(0f, 1f))
+                    scrubDone()
                 })
             }
             .pointerInput(enabled) {
@@ -936,19 +942,19 @@ private fun SeekBar(
                 detectHorizontalDragGestures(
                     onDragStart = {
                         held = true
-                        onScrub((it.x / size.width).coerceIn(0f, 1f))
+                        scrubTo((it.x / size.width).coerceIn(0f, 1f))
                     },
                     onDragEnd = {
                         held = false
-                        onScrubEnd()
+                        scrubDone()
                     },
                     onDragCancel = {
                         held = false
-                        onScrubEnd()
+                        scrubDone()
                     },
                     onHorizontalDrag = { change, _ ->
                         change.consume()
-                        onScrub((change.position.x / size.width).coerceIn(0f, 1f))
+                        scrubTo((change.position.x / size.width).coerceIn(0f, 1f))
                     },
                 )
             },
