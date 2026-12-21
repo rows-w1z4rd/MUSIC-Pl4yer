@@ -1,5 +1,6 @@
 package com.suna.player.playback
 
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
@@ -268,6 +269,34 @@ class PlaybackService : MediaSessionService() {
         player.setShuffleOrder(DefaultShuffleOrder(wanted.toIntArray(), System.nanoTime()))
     }
 
+    /** The queue's tracks as the player knew them at the last change, to spot added ones. */
+    private var knownTracks: Set<Any> = emptySet()
+
+    /**
+     * "Add to queue" in shuffle mode: the player would drop the new tracks at random places in
+     * its shuffled order, often before the current one, where they'd never play this round. They
+     * go to the end of the order instead, as they would with shuffle off. "Play next" tracks are
+     * placed by [keepPlayNextUpNext], and a whole new list is left to [putCurrentFirst].
+     */
+    private fun keepAddedAtEnd() {
+        val timeline = player.currentTimeline
+        val window = Timeline.Window()
+        val tracks = List(timeline.windowCount) { timeline.getWindow(it, window).uid }
+        val before = knownTracks
+        knownTracks = tracks.toHashSet()
+        if (!player.shuffleModeEnabled || before.isEmpty() || tracks.isEmpty()) return
+        // The playing track is new as well: that's a whole new list, not an addition.
+        if (tracks.getOrNull(player.currentMediaItemIndex) !in before) return
+        val added = tracks.indices.filter { tracks[it] !in before && !player.getMediaItemAt(it).isPlayNext() }
+        if (added.isEmpty()) return
+        val addedSet = added.toHashSet()
+        val order = shuffleSequence()
+        val wanted = order.filter { it !in addedSet } + added
+        if (wanted != order) {
+            player.setShuffleOrder(DefaultShuffleOrder(wanted.toIntArray(), System.nanoTime()))
+        }
+    }
+
     /** Queue positions in the order shuffle mode plays them. */
     private fun shuffleSequence(): List<Int> {
         val timeline = player.currentTimeline
@@ -382,6 +411,7 @@ class PlaybackService : MediaSessionService() {
             if (events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED) && player.shuffleModeEnabled) {
                 putCurrentFirst()
             }
+            if (events.contains(Player.EVENT_TIMELINE_CHANGED)) keepAddedAtEnd()
             if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) {
                 keepPlayNextUpNext()
             }
