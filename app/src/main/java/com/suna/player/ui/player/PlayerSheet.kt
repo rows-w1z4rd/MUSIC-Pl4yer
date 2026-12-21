@@ -1,5 +1,6 @@
 package com.suna.player.ui.player
 
+import androidx.compose.ui.draw.alpha
 import com.suna.player.data.Lyrics
 import androidx.compose.material.icons.rounded.Lyrics
 import dev.chrisbanes.haze.hazeEffect
@@ -844,24 +845,35 @@ private fun InlineQueue(
     val stage = stageColors()
     val accent = MaterialTheme.colorScheme.primary
     val list = rememberLazyListState()
+    // Listed in the order the tracks will play (with shuffle on, that isn't the queue's order).
+    val currentPos = state.currentOrderPosition
     LaunchedEffect(open) {
-        if (open) list.scrollToItem((state.currentIndex - 1).coerceAtLeast(0))
+        if (open) list.scrollToItem((currentPos - 1).coerceAtLeast(0))
     }
     Column(modifier.fillMaxSize()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
         ) {
-            Text("Playing queue", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text("${state.currentIndex + 1}/${state.queue.size}", style = SmallLabel, color = stage.dim)
+            Text(
+                if (state.shuffle) "Playing queue · shuffled" else "Playing queue",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            Text("${currentPos + 1}/${state.queue.size}", style = SmallLabel, color = stage.dim)
         }
         LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
-            itemsIndexed(state.queue) { index, entry ->
+            itemsIndexed(state.playOrder) { pos, index ->
+                val entry = state.queue.getOrNull(index) ?: return@itemsIndexed
                 val isCurrent = index == state.currentIndex
+                // With shuffle on, the ones already played this round are dimmed.
+                val played = state.shuffle && pos < currentPos
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .alpha(if (played) 0.45f else 1f)
                         .clickable { onPlayIndex(index) }
                         .padding(start = 24.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                 ) {
@@ -875,7 +887,7 @@ private fun InlineQueue(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            if (entry.playNext && index > state.currentIndex) "${entry.artist} · Up next" else entry.artist,
+                            if (entry.playNext && pos > currentPos) "${entry.artist} · Up next" else entry.artist,
                             fontSize = 14.sp,
                             color = if (isCurrent) accent.copy(alpha = 0.8f) else stage.dim,
                             maxLines = 1,

@@ -1,5 +1,6 @@
 package com.suna.player.playback
 
+import androidx.media3.common.C
 import com.suna.player.SunaApp
 import com.suna.player.ui.common.TrackArt
 import kotlinx.coroutines.flow.asSharedFlow
@@ -41,8 +42,16 @@ data class PlayerUiState(
     val shuffle: Boolean = false,
     /** Extra plays left of the current track, from holding the play button. */
     val repeatsLeft: Int = 0,
+    /**
+     * Queue positions in the order they will play: with shuffle on, the player's shuffled
+     * order; otherwise simply first to last.
+     */
+    val playOrder: List<Int> = emptyList(),
 ) {
     val current: QueueEntry? get() = queue.getOrNull(currentIndex)
+
+    /** Where the current track is in [playOrder]. */
+    val currentOrderPosition: Int get() = playOrder.indexOf(currentIndex)
 }
 
 /**
@@ -147,7 +156,32 @@ class PlayerConnection(private val context: Context) {
             shuffle = player.shuffleModeEnabled,
             repeatsLeft = (player as? MediaController)?.sessionExtras
                 ?.getInt(PlaybackService.EXTRA_REPEATS_LEFT) ?: 0,
+            playOrder = if (!rebuildQueue && player.shuffleModeEnabled == _state.value.shuffle &&
+                _state.value.playOrder.size == queue.size
+            ) {
+                _state.value.playOrder
+            } else {
+                playOrder(player, queue.size)
+            },
         )
+    }
+
+    /** The order the player will go through the queue, read from its timeline. */
+    private fun playOrder(player: Player, size: Int): List<Int> {
+        val timeline = player.currentTimeline
+        if (!player.shuffleModeEnabled || timeline.windowCount != size) return List(size) { it }
+        val order = ArrayList<Int>(size)
+        var i = timeline.getFirstWindowIndex(true)
+        while (i != C.INDEX_UNSET && order.size < size) {
+            order += i
+            i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, true)
+        }
+        // Anything the walk missed goes at the end, so every track is still listed.
+        if (order.size < size) {
+            val seen = order.toHashSet()
+            (0 until size).filterTo(order) { it !in seen }
+        }
+        return order
     }
 
     // --- Starting playback ---

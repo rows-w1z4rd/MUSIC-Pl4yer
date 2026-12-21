@@ -254,6 +254,20 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    /**
+     * The player shuffles a new list with its first track at a random place in the order, so
+     * the tracks placed before it were skipped (with endless play off, a shuffled album of 8
+     * could stop after 4). This makes the current track first and keeps the rest as shuffled.
+     */
+    private fun putCurrentFirst() {
+        if (!player.shuffleModeEnabled || player.mediaItemCount < 2) return
+        val current = player.currentMediaItemIndex
+        val order = shuffleSequence()
+        if (order.firstOrNull() == current) return
+        val wanted = listOf(current) + order.filter { it != current }
+        player.setShuffleOrder(DefaultShuffleOrder(wanted.toIntArray(), System.nanoTime()))
+    }
+
     /** Queue positions in the order shuffle mode plays them. */
     private fun shuffleSequence(): List<Int> {
         val timeline = player.currentTimeline
@@ -364,6 +378,10 @@ class PlaybackService : MediaSessionService() {
             if (events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) {
                 store.shuffle = player.shuffleModeEnabled
             }
+            // Shuffle switched on: the current track starts the shuffled round.
+            if (events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED) && player.shuffleModeEnabled) {
+                putCurrentFirst()
+            }
             if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) {
                 keepPlayNextUpNext()
             }
@@ -409,6 +427,11 @@ class PlaybackService : MediaSessionService() {
                 recordPlay(item, oldPosition.positionMs)
             }
             countedAtEnd = null
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // A new list: the track it starts on starts the shuffled round too.
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) putCurrentFirst()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {

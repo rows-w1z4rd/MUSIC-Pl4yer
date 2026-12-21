@@ -1,5 +1,6 @@
 package com.suna.player.ui.player
 
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -41,32 +42,42 @@ fun QueueScreen(
     onPlayIndex: (Int) -> Unit,
     onRemove: (Int) -> Unit,
 ) {
+    // Listed in the order the tracks will play (with shuffle on, that isn't the queue's order).
+    val currentPos = state.currentOrderPosition
     val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = state.currentIndex.coerceAtLeast(0),
+        initialFirstVisibleItemIndex = currentPos.coerceAtLeast(0),
     )
     val colors = MaterialTheme.colorScheme
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(Modifier.fillMaxSize()) {
-        ScreenTopBar(title = "Queue", subtitle = songCount(state.queue.size), onBack = onBack)
+        ScreenTopBar(
+            title = "Queue",
+            subtitle = songCount(state.queue.size) + if (state.shuffle) " · shuffled" else "",
+            onBack = onBack,
+        )
         Panel(Modifier.weight(1f)) {
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(top = 6.dp, bottom = bottom + 8.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                itemsIndexed(state.queue) { index, entry ->
+                itemsIndexed(state.playOrder) { pos, index ->
+                    val entry = state.queue.getOrNull(index) ?: return@itemsIndexed
                     val isCurrent = index == state.currentIndex
-                    val upcomingPlayNext = entry.playNext && index > state.currentIndex
+                    val upcomingPlayNext = entry.playNext && pos > currentPos
+                    // With shuffle on, the ones already played this round are dimmed.
+                    val played = state.shuffle && pos < currentPos
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .alpha(if (played) 0.45f else 1f)
                             .background(if (isCurrent) colors.primaryContainer else Color.Transparent)
                             .clickable { onPlayIndex(index) }
                             .padding(start = 14.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
                     ) {
                         Text(
-                            "${index + 1}",
+                            "${pos + 1}",
                             style = SmallLabel,
                             color = if (isCurrent) colors.primary else colors.onSurfaceVariant,
                             modifier = Modifier.padding(end = 10.dp),
