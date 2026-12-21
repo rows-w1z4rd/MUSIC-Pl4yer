@@ -229,7 +229,10 @@ fun BoxScope.ListScrollExtras(
         }
     }
     val active = sessionStart != 0L
-    val long = state.layoutInfo.totalItemsCount > state.layoutInfo.visibleItemsInfo.size * 2
+    // Read through derivedStateOf, so scrolling doesn't recompose all of this on every frame.
+    val long by remember(state) {
+        derivedStateOf { state.layoutInfo.totalItemsCount > state.layoutInfo.visibleItemsInfo.size * 2 }
+    }
 
     // --- The slider ---
     val showSlider = long && (dragging || (active && (mode == SliderMode.SCROLLING || elapsed >= 2000)))
